@@ -67,6 +67,7 @@ from rp_engine.infrastructure.postgres.repositories import (
     PostgresUserIdentityStore,
 )
 from rp_engine.infrastructure.sfw_scenario_definition_store import SfwScenarioDefinitionStore
+from rp_engine.infrastructure.sfw_scenario_session_store import SfwScenarioSessionStore
 from rp_engine.infrastructure.speech import build_speech_synthesizer
 from rp_engine.infrastructure.tasks import AsyncioTaskScheduler
 
@@ -137,12 +138,17 @@ def build_container(settings: Settings) -> AppContainer:
     scenario_definition_store: ScenarioDefinitionStore = PostgresScenarioDefinitionStore(
         postgres_session_factory
     )
-    if settings.sfw_mode:
-        # One wrapper hides NSFW scenarios from every reader: Telegram, the panel, the chat.
-        scenario_definition_store = SfwScenarioDefinitionStore(scenario_definition_store)
     scenario_session_store: ScenarioSessionStore = PostgresScenarioSessionStore(
         postgres_session_factory
     )
+    if settings.sfw_mode:
+        # Two wrappers hide NSFW scenarios and their sessions (with transcripts) from every
+        # reader: Telegram, the panel, the chat. The session wrapper needs the unfiltered
+        # scenario store, so it is wrapped first.
+        scenario_session_store = SfwScenarioSessionStore(
+            scenario_session_store, scenario_definition_store
+        )
+        scenario_definition_store = SfwScenarioDefinitionStore(scenario_definition_store)
     generation_trace_store: GenerationTraceStore = PostgresGenerationTraceStore(
         postgres_session_factory
     )
