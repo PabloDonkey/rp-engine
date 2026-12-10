@@ -27,10 +27,17 @@ PROMPT_SECTION_LANGUAGE = "language"
 PROMPT_SECTION_SESSION_RULES = "session_rules"
 PROMPT_SECTION_DIRECTOR_INSTRUCTIONS = "director_instructions"
 PROMPT_SECTION_MEMORY = "memory"
+PROMPT_SECTION_CONTENT_SAFETY = "content_safety"
 
 # Added after the character cards when a prompt holds two or more of them.
 MULTI_CHARACTER_INSTRUCTION = (
     "Play every character above. Make clear in the prose who acts and who speaks."
+)
+
+# Added to every prompt in SFW mode. Fixed text: the mode is a switch, not a tuning knob.
+SFW_INSTRUCTION = (
+    "Keep all content safe for work. Do not write sexual content, nudity, or graphic "
+    "violence. If the story moves toward such content, steer it away and fade out the scene."
 )
 
 # What the memory section says when no layer beyond the recent window recalled anything.
@@ -54,6 +61,9 @@ class ScenarioConversationInput:
 
 
 class ConversationBuilder:
+    def __init__(self, *, sfw_mode: bool = False) -> None:
+        self._sfw_mode = sfw_mode
+
     def build(self, payload: ScenarioConversationInput) -> Conversation:
         cleaned_user_message = payload.user_message.strip()
         if not cleaned_user_message:
@@ -304,6 +314,10 @@ class ConversationBuilder:
         messages.append(
             self._system_message(response_format, section=PROMPT_SECTION_RESPONSE_FORMAT)
         )
+        if self._sfw_mode:
+            messages.append(
+                self._system_message(SFW_INSTRUCTION, section=PROMPT_SECTION_CONTENT_SAFETY)
+            )
 
         # Player directives sit after the permanent identity/behavior sections and before
         # the dynamic context: persistent preferences first (language, session rules), then

@@ -108,6 +108,7 @@ class ChatService:
         generation_trace_mode: Literal["off", "errors", "all"] = "off",
         length_retry_settings: GenerationSettings | None = None,
         task_scheduler: BackgroundTaskScheduler | None = None,
+        sfw_mode: bool = False,
     ) -> None:
         self._orchestrator = orchestrator
         self._conversation_store = conversation_store
@@ -131,7 +132,7 @@ class ChatService:
         # about to change under it, and the player who sent it is owed an answer, not a
         # wait for a reply they did not ask for.
         self._generating_sessions: set[UUID] = set()
-        self._conversation_builder = ConversationBuilder()
+        self._conversation_builder = ConversationBuilder(sfw_mode=sfw_mode)
 
     @contextmanager
     def _one_generation_per_session(self, session_id: UUID) -> Iterator[None]:
@@ -627,7 +628,9 @@ class ChatService:
 
         definition = await self._scenario_definition_store.get_by_id(session.scenario_definition_id)
         if definition is None:
-            raise ValueError("Scenario definition not found for session.")
+            # Also the path for a story whose scenario SFW mode hides. The adapters show this
+            # text to the player, so it says what to do next.
+            raise ValueError("This story is not available. Use /scenarios to pick another one.")
 
         active_character = ConversationBuilder.resolve_active_character(
             scenario=definition,

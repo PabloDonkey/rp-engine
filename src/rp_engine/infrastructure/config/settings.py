@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     lmstudio_reasoning_start_tag: str = ""
     lmstudio_reasoning_end_tag: str = ""
 
+    # Safe-for-work mode. When it is on, NSFW scenarios (`metadata.nsfw: "true"`) are hidden
+    # everywhere, every prompt asks for safe-for-work text, and the app uses
+    # `sfw_lmstudio_model` instead of `lmstudio_model`. Read once, at boot.
+    sfw_mode: bool = False
+    sfw_lmstudio_model: str = "google/gemma-4-12b"
+
     # Share of the model's context window the prompt may spend on context. The window
     # itself is read from LM Studio at boot and is deliberately not a setting (ADR-026): a
     # hand-set token number goes silently wrong the moment a model with a smaller window is
@@ -132,12 +138,25 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         return cleaned
 
+    @property
+    def active_lmstudio_model(self) -> str:
+        """The model the app talks to: the SFW model in SFW mode, else the normal one."""
+        return self.sfw_lmstudio_model if self.sfw_mode else self.lmstudio_model
+
     @field_validator("lmstudio_model")
     @classmethod
     def validate_lmstudio_model(cls, value: str) -> str:
         cleaned = value.strip()
         if not cleaned:
             raise ValueError("RP_ENGINE_LMSTUDIO_MODEL must not be empty.")
+        return cleaned
+
+    @field_validator("sfw_lmstudio_model")
+    @classmethod
+    def validate_sfw_lmstudio_model(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("RP_ENGINE_SFW_LMSTUDIO_MODEL must not be empty.")
         return cleaned
 
     @field_validator("log_level")

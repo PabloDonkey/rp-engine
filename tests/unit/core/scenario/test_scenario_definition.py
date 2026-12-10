@@ -1,4 +1,4 @@
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -223,3 +223,26 @@ def test_restricted_scenario_only_for_allowed_group() -> None:
     assert scenario.is_playable_by("g2") is False
     assert scenario.is_listed_for(None) is False
     assert scenario.is_playable_by(None) is False
+
+
+def _scenario_with_metadata(metadata: Metadata) -> ScenarioDefinition:
+    return ScenarioDefinition.create(
+        scenario_id="s1",
+        owner_id=uuid4(),
+        name="Scene",
+        description="",
+        metadata=metadata,
+    )
+
+
+def test_scenario_without_nsfw_mark_counts_as_safe() -> None:
+    assert _scenario_with_metadata({"genre": "horror"}).is_nsfw is False
+
+
+def test_scenario_marked_nsfw_true_is_nsfw() -> None:
+    assert _scenario_with_metadata({"nsfw": "true"}).is_nsfw is True
+    assert _scenario_with_metadata({"nsfw": " True "}).is_nsfw is True
+
+
+def test_scenario_marked_nsfw_false_is_safe() -> None:
+    assert _scenario_with_metadata({"nsfw": "false"}).is_nsfw is False

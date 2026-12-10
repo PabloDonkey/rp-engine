@@ -52,6 +52,15 @@ class ScenarioDefinition:
         """Whether this scenario may still be listed and started."""
         return self.deleted_at is None
 
+    @property
+    def is_nsfw(self) -> bool:
+        """Whether the scenario is marked as not safe for work (`metadata.nsfw: "true"`).
+
+        A scenario with no mark counts as safe. SFW mode hides marked scenarios.
+        """
+        value = self.metadata.get("nsfw")
+        return isinstance(value, str) and value.strip().lower() == "true"
+
     @classmethod
     def create(
         cls,

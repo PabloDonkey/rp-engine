@@ -66,6 +66,7 @@ from rp_engine.infrastructure.postgres.repositories import (
     PostgresSessionSummaryStore,
     PostgresUserIdentityStore,
 )
+from rp_engine.infrastructure.sfw_scenario_definition_store import SfwScenarioDefinitionStore
 from rp_engine.infrastructure.speech import build_speech_synthesizer
 from rp_engine.infrastructure.tasks import AsyncioTaskScheduler
 
@@ -110,7 +111,7 @@ def build_container(settings: Settings) -> AppContainer:
     logger.info("Environment loaded", extra={"app_environment": settings.app_environment})
 
     llm_provider = LMStudioProvider(
-        model_name=settings.lmstudio_model,
+        model_name=settings.active_lmstudio_model,
         api_host=settings.lmstudio_api_host,
         max_tokens=settings.lmstudio_max_tokens,
         temperature=settings.lmstudio_temperature,
@@ -121,7 +122,7 @@ def build_container(settings: Settings) -> AppContainer:
     # is built after the provider only because the provider is what configures the LM
     # Studio default client for the process.
     lmstudio_token_counter = LMStudioTokenCounter(
-        model_name=settings.lmstudio_model,
+        model_name=settings.active_lmstudio_model,
         api_host=settings.lmstudio_api_host,
         fallback_context_length=settings.memory_fallback_context_length,
     )
@@ -136,6 +137,9 @@ def build_container(settings: Settings) -> AppContainer:
     scenario_definition_store: ScenarioDefinitionStore = PostgresScenarioDefinitionStore(
         postgres_session_factory
     )
+    if settings.sfw_mode:
+        # One wrapper hides NSFW scenarios from every reader: Telegram, the panel, the chat.
+        scenario_definition_store = SfwScenarioDefinitionStore(scenario_definition_store)
     scenario_session_store: ScenarioSessionStore = PostgresScenarioSessionStore(
         postgres_session_factory
     )
@@ -178,7 +182,7 @@ def build_container(settings: Settings) -> AppContainer:
             max_tokens=settings.memory_summary_max_tokens,
         ),
         token_counter=lmstudio_token_counter,
-        model_name=settings.lmstudio_model,
+        model_name=settings.active_lmstudio_model,
         high_water_share=settings.memory_summary_high_water_share,
         min_fold_share=settings.memory_summary_min_fold_share,
     )
@@ -238,6 +242,7 @@ def build_container(settings: Settings) -> AppContainer:
         generation_trace_mode=settings.debug_generation_trace,
         length_retry_settings=length_retry_settings,
         task_scheduler=task_scheduler,
+        sfw_mode=settings.sfw_mode,
     )
 
     telegram_runtime: TelegramRuntime | None = None
@@ -279,7 +284,8 @@ def build_container(settings: Settings) -> AppContainer:
         "Dependencies created",
         extra={
             "telegram_enabled": settings.telegram_enabled,
-            "lmstudio_model": settings.lmstudio_model,
+            "lmstudio_model": settings.active_lmstudio_model,
+            "sfw_mode": settings.sfw_mode,
         },
     )
 
@@ -337,7 +343,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health")
     async def health() -> dict[str, object]:
-        llm_status = "available" if container.settings.lmstudio_model else "unavailable"
+        llm_status = "available" if container.settings.active_lmstudio_model else "unavailable"
         telegram_status = "running" if container.telegram_runtime is not None else "disabled"
         db_status = "available" if await container.db_health_probe.ping() else "unavailable"
         return {
@@ -355,7 +361,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async def debug_status() -> dict[str, object]:
             enabled_adapters = ["telegram"] if container.telegram_runtime is not None else []
             return {
-                "model_name": container.settings.lmstudio_model,
+                "model_name": container.settings.active_lmstudio_model,
                 "application_state": container.runtime_state.app_state,
                 "enabled_adapters": enabled_adapters,
             }
