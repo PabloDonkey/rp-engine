@@ -10,6 +10,7 @@ from rp_engine.infrastructure.postgres.repositories import (
     PostgresScenarioDefinitionStore,
     PostgresScenarioSessionStore,
 )
+from rp_engine.infrastructure.sfw_scenario_definition_store import SfwScenarioDefinitionStore
 
 
 def test_missing_telegram_token_raises_clear_error() -> None:
@@ -94,7 +95,7 @@ def test_default_unauthorized_message_mentions_beta_request() -> None:
 
 
 def test_build_container_uses_postgres_stores() -> None:
-    settings = Settings(telegram_enabled=False)
+    settings = Settings(telegram_enabled=False, sfw_mode=False)
 
     container = build_container(settings)
 
@@ -133,3 +134,44 @@ def test_scenario_catalog_dirs_accepts_a_list() -> None:
 def test_scenario_catalog_dirs_rejects_empty_value() -> None:
     with pytest.raises(ValidationError, match="RP_ENGINE_SCENARIO_CATALOG_DIRS must not be empty"):
         Settings(scenario_catalog_dirs="")  # type: ignore[arg-type]
+
+
+def test_sfw_mode_is_off_by_default() -> None:
+    assert Settings.model_fields["sfw_mode"].default is False
+
+
+def test_without_sfw_mode_the_normal_model_is_used() -> None:
+    settings = Settings(lmstudio_model="normal-model", sfw_mode=False)
+
+    assert settings.active_lmstudio_model == "normal-model"
+
+
+def test_sfw_mode_switches_to_the_sfw_model() -> None:
+    settings = Settings(
+        lmstudio_model="normal-model",
+        sfw_mode=True,
+        sfw_lmstudio_model="safe-model",
+    )
+
+    assert settings.active_lmstudio_model == "safe-model"
+
+
+def test_sfw_mode_default_model_is_censored_gemma() -> None:
+    assert Settings.model_fields["sfw_lmstudio_model"].default == "google/gemma-4-12b"
+
+
+def test_missing_sfw_lmstudio_model_fails_validation() -> None:
+    with pytest.raises(ValidationError, match="RP_ENGINE_SFW_LMSTUDIO_MODEL must not be empty"):
+        Settings(sfw_lmstudio_model="  ")
+
+
+def test_build_container_in_sfw_mode_hides_nsfw_scenarios_and_asks_for_sfw_text() -> None:
+    settings = Settings(telegram_enabled=False, sfw_mode=True)
+
+    container = build_container(settings)
+
+    assert isinstance(container.chat_service._scenario_definition_store, SfwScenarioDefinitionStore)
+    assert isinstance(
+        container.playthrough_service._scenario_definition_store, SfwScenarioDefinitionStore
+    )
+    assert container.chat_service._conversation_builder._sfw_mode is True

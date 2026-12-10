@@ -1,7 +1,14 @@
 from uuid import UUID
 
 from rp_engine.core.character.character import Character
-from rp_engine.core.conversation.builder import ConversationBuilder, ScenarioConversationInput
+from rp_engine.core.conversation.builder import (
+    PROMPT_SECTION_CONTENT_SAFETY,
+    PROMPT_SECTION_METADATA_KEY,
+    PROMPT_SECTION_RESPONSE_FORMAT,
+    SFW_INSTRUCTION,
+    ConversationBuilder,
+    ScenarioConversationInput,
+)
 from rp_engine.core.conversation.conversation import Conversation
 from rp_engine.core.conversation.message import ConversationMessage
 from rp_engine.core.conversation.role import ConversationRole
@@ -527,3 +534,38 @@ def test_user_persona_section_precedes_the_directive_block() -> None:
 
     content = _system_content(conversation)
     assert content.index("[User Persona]") < content.index("[Language]")
+
+
+def _sections_built(*, sfw_mode: bool) -> list[str]:
+    builder = ConversationBuilder(sfw_mode=sfw_mode)
+    conversation = builder.build(
+        ScenarioConversationInput(
+            scenario=_scenario(characters={"protagonist": _character()}),
+            session=_session(active_participants={"protagonist": "belzebuth"}),
+            user=User(id=OWNER_ID, display_name="Pablo"),
+            memory_messages=[],
+            user_message="Continue.",
+        )
+    )
+    return [
+        str(message.metadata.get(PROMPT_SECTION_METADATA_KEY))
+        for message in conversation.messages
+        if message.role == ConversationRole.SYSTEM
+    ]
+
+
+def test_builder_adds_the_sfw_rule_after_the_response_format_in_sfw_mode() -> None:
+    sections = _sections_built(sfw_mode=True)
+
+    assert PROMPT_SECTION_CONTENT_SAFETY in sections
+    assert sections.index(PROMPT_SECTION_CONTENT_SAFETY) == (
+        sections.index(PROMPT_SECTION_RESPONSE_FORMAT) + 1
+    )
+
+
+def test_builder_has_no_sfw_rule_by_default() -> None:
+    assert PROMPT_SECTION_CONTENT_SAFETY not in _sections_built(sfw_mode=False)
+
+
+def test_sfw_rule_text_asks_for_safe_for_work_content() -> None:
+    assert "safe for work" in SFW_INSTRUCTION
