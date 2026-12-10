@@ -105,7 +105,7 @@ def test_debug_status_endpoint_returns_runtime_state_when_enabled() -> None:
 
     assert response.status_code == 200
     payload = cast(dict[str, Any], response.json())
-    assert payload["model_name"] == settings.lmstudio_model
+    assert payload["model_name"] == settings.active_lmstudio_model
     assert payload["application_state"] == "running"
     assert payload["enabled_adapters"] == []
 

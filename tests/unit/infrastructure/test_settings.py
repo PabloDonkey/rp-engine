@@ -11,6 +11,7 @@ from rp_engine.infrastructure.postgres.repositories import (
     PostgresScenarioSessionStore,
 )
 from rp_engine.infrastructure.sfw_scenario_definition_store import SfwScenarioDefinitionStore
+from rp_engine.infrastructure.sfw_scenario_session_store import SfwScenarioSessionStore
 
 
 def test_missing_telegram_token_raises_clear_error() -> None:
@@ -175,3 +176,4 @@ def test_build_container_in_sfw_mode_hides_nsfw_scenarios_and_asks_for_sfw_text(
         container.playthrough_service._scenario_definition_store, SfwScenarioDefinitionStore
     )
     assert container.chat_service._conversation_builder._sfw_mode is True
+    assert isinstance(container.chat_service._scenario_session_store, SfwScenarioSessionStore)
