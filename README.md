@@ -278,7 +278,7 @@ pytest
 or
 
 ```bash
-/home/pablo/projects/rp-engine/.venv/bin/python -m pytest
+/home/pablo/Work/rp-engine/.venv/bin/python -m pytest
 ```
 
 To run the app itself against a persistent local Postgres (rather than the ephemeral
